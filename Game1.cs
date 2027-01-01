@@ -9,6 +9,12 @@ namespace AxolotlEvolution3D
     public enum SpeciesType { Plankton, Shrimp, Goldfish, Crab, Pufferfish, Shark }
     public enum DecorType { Rock, Coral, Seaweed, Anemone }
 
+    public class ProceduralMesh
+    {
+        public VertexPositionNormalColor[] Vertices;
+        public short[] Indices;
+    }
+
     public class Creature
     {
         public SpeciesType Type;
@@ -40,6 +46,12 @@ namespace AxolotlEvolution3D
         private SpriteBatch _spriteBatch;
         private Texture2D _pixel;
         private Texture2D _circleTex;
+
+        // Smooth Procedural Meshes
+        private ProceduralMesh _sphereMesh;
+        private ProceduralMesh _capsuleMesh;
+        private ProceduralMesh _coneMesh;
+        private ProceduralMesh _discMesh;
 
         // Player (Axolotl)
         private Vector3 _axolotlPos = Vector3.Zero;
@@ -82,21 +94,19 @@ namespace AxolotlEvolution3D
         private List<Vector3> _bubbles = new List<Vector3>();
         private Random _rng = new Random();
 
-        // Camera
+        // Camera & Viewport tracking
         private Matrix _view;
         private Matrix _projection;
-
-        // 3D Geometry
-        private VertexPositionColor[] _cubeVertices;
-        private short[] _cubeIndices;
+        private int _lastViewportW = -1;
+        private int _lastViewportH = -1;
 
         public Game1()
         {
             _graphics = new GraphicsDeviceManager(this);
             _graphics.IsFullScreen = true;
+            _graphics.SupportedOrientations = DisplayOrientation.LandscapeLeft | DisplayOrientation.LandscapeRight;
             _graphics.PreferredDepthStencilFormat = DepthFormat.Depth16;
             _graphics.GraphicsProfile = GraphicsProfile.Reach;
-            _graphics.SupportedOrientations = DisplayOrientation.LandscapeLeft | DisplayOrientation.LandscapeRight;
         }
 
         protected override void Initialize()
@@ -203,27 +213,46 @@ namespace AxolotlEvolution3D
             _spriteBatch = new SpriteBatch(GraphicsDevice);
             _effect = new BasicEffect(GraphicsDevice)
             {
-                VertexColorEnabled = true,
-                LightingEnabled = false
+                VertexColorEnabled = true
             };
+            _effect.EnableDefaultLighting();
+            _effect.AmbientLightColor = new Vector3(0.45f, 0.55f, 0.6f);
+            _effect.DirectionalLight0.DiffuseColor = new Vector3(0.95f, 0.95f, 1.0f);
+            _effect.DirectionalLight0.Direction = Vector3.Normalize(new Vector3(-0.4f, -1.0f, -0.5f));
+            _effect.DirectionalLight0.Enabled = true;
+            _effect.SpecularPower = 24f;
+            _effect.SpecularColor = new Vector3(0.35f, 0.45f, 0.5f);
 
             _pixel = new Texture2D(GraphicsDevice, 1, 1);
             _pixel.SetData(new[] { Color.White });
             _circleTex = CreateCircleTexture(128);
-            BuildCubeGeometry();
 
-            float w = Math.Max(1f, GraphicsDevice.Viewport.Width);
-            float h = Math.Max(1f, GraphicsDevice.Viewport.Height);
-            _projection = Matrix.CreatePerspectiveFieldOfView(MathHelper.PiOver4, w / h, 0.1f, 120f);
-            UpdateMutationCardRects();
+            // Build smooth organic meshes once at startup
+            _sphereMesh = BuildSphereMesh(10, 14);
+            _capsuleMesh = BuildCapsuleMesh(10, 12, 1.0f, 0.5f);
+            _coneMesh = BuildConeMesh(12);
+            _discMesh = BuildDiscMesh(28);
+
+            EnsureProjectionAndLayout();
         }
 
-        private void UpdateMutationCardRects()
+        private void EnsureProjectionAndLayout()
         {
-            int w = GraphicsDevice.Viewport.Width;
-            int h = GraphicsDevice.Viewport.Height;
-            int cardW = Math.Min(210, (w - 140) / 3);
-            int cardH = Math.Min(250, h - 120);
+            if (GraphicsDevice == null) return;
+            int w = Math.Max(1, GraphicsDevice.Viewport.Width);
+            int h = Math.Max(1, GraphicsDevice.Viewport.Height);
+            if (w == _lastViewportW && h == _lastViewportH) return;
+
+            _lastViewportW = w;
+            _lastViewportH = h;
+            _projection = Matrix.CreatePerspectiveFieldOfView(MathHelper.PiOver4, (float)w / h, 0.1f, 120f);
+            UpdateMutationCardRects(w, h);
+        }
+
+        private void UpdateMutationCardRects(int w, int h)
+        {
+            int cardW = Math.Max(80, Math.Min(210, (w - 140) / 3));
+            int cardH = Math.Max(100, Math.Min(250, h - 120));
             int gap = 36;
             int totalW = cardW * 3 + gap * 2;
             int startX = (w - totalW) / 2;
@@ -337,13 +366,17 @@ namespace AxolotlEvolution3D
                 _hp = _maxHp;
                 _levelUpFlash = 0.65f;
 
-                // Open the 3-card Mutation picker!
                 _choosingMutation = true;
                 _joystickActive = false;
                 _joystickTouchId = -1;
                 _moveInput = Vector2.Zero;
                 _isDashing = false;
-                UpdateMutationCardRects();
+                if (GraphicsDevice != null)
+                {
+                    UpdateMutationCardRects(
+                        Math.Max(1, GraphicsDevice.Viewport.Width),
+                        Math.Max(1, GraphicsDevice.Viewport.Height));
+                }
             }
         }
 
@@ -383,6 +416,7 @@ namespace AxolotlEvolution3D
 
         private void UpdateTouchControls()
         {
+            if (GraphicsDevice == null) return;
             int w = GraphicsDevice.Viewport.Width;
             int h = GraphicsDevice.Viewport.Height;
             Vector2 dashBtnCenter = new Vector2(w - 135, h - 135);
@@ -444,7 +478,6 @@ namespace AxolotlEvolution3D
             if (_levelUpFlash > 0f) _levelUpFlash -= dt;
             if (_hurtFlash > 0f) _hurtFlash -= dt;
 
-            // Pause world while player picks a mutation
             if (_choosingMutation)
             {
                 _swimTimer += dt * 3f;
@@ -456,7 +489,6 @@ namespace AxolotlEvolution3D
             _swimTimer += dt * (5f + _stage * 0.7f + (_isDashing ? 5f : 0f));
             UpdateTouchControls();
 
-            // Dash logic
             if (_dashPressed && !_isDashing && _stamina >= 35f)
             {
                 _isDashing = true;
@@ -473,7 +505,6 @@ namespace AxolotlEvolution3D
                 _stamina = Math.Min(100f, _stamina + dt * (26f + _speedLevel * 4f));
             }
 
-            // Move player with Speed Mutation multiplier
             float speedMult = 1f + (_speedLevel * 0.20f);
             float baseSpeed = (4.6f + (_stage * 0.4f)) * speedMult;
             float playerSpeed = _isDashing ? baseSpeed * 2.1f : baseSpeed;
@@ -495,7 +526,6 @@ namespace AxolotlEvolution3D
             _axolotlPos.X = MathHelper.Clamp(_axolotlPos.X, -ArenaLimit, ArenaLimit);
             _axolotlPos.Z = MathHelper.Clamp(_axolotlPos.Z, -ArenaLimit, ArenaLimit);
 
-            // Rising bubbles
             for (int i = 0; i < _bubbles.Count; i++)
             {
                 Vector3 b = _bubbles[i];
@@ -504,7 +534,6 @@ namespace AxolotlEvolution3D
                 _bubbles[i] = b;
             }
 
-            // AI creatures & Evolution Simulator collisions
             float biteMult = 1f + (_biteLevel * 0.25f);
             float armorMult = (float)Math.Pow(0.85, _hpLevel);
 
@@ -563,7 +592,6 @@ namespace AxolotlEvolution3D
 
                         if (_hp <= 0f)
                         {
-                            // Reset run cleanly
                             _stage = 1;
                             _xp = 0;
                             _speedLevel = 0;
@@ -587,27 +615,28 @@ namespace AxolotlEvolution3D
 
         protected override void Draw(GameTime gameTime)
         {
+            if (GraphicsDevice == null || _effect == null || _spriteBatch == null || _pixel == null || _circleTex == null || _sphereMesh == null)
+                return;
+
+            EnsureProjectionAndLayout();
+
             Color bg = _stage == 5 ? new Color(10, 22, 52) : new Color(18, 72, 105);
             if (_levelUpFlash > 0f) bg = Color.Lerp(bg, Color.LightCyan, _levelUpFlash * 0.65f);
             if (_hurtFlash > 0f) bg = Color.Lerp(bg, Color.DarkRed, _hurtFlash * 0.45f);
 
             GraphicsDevice.Clear(bg);
             GraphicsDevice.DepthStencilState = DepthStencilState.Default;
+            GraphicsDevice.RasterizerState = RasterizerState.CullNone;
 
             _effect.View = _view;
             _effect.Projection = _projection;
 
-            DrawBox(new Vector3(0, -1.2f, 0), new Vector3(ArenaLimit * 2.2f, 0.3f, ArenaLimit * 2.2f), 0f, new Color(40, 110, 120));
-            Color wallCol = new Color(25, 80, 95);
-            float wallSpan = ArenaLimit * 2.2f;
-            float wallOff = ArenaLimit + 0.6f;
-            DrawBox(new Vector3(0, -0.9f, -wallOff), new Vector3(wallSpan, 0.9f, 0.8f), 0f, wallCol);
-            DrawBox(new Vector3(0, -0.9f, wallOff), new Vector3(wallSpan, 0.9f, 0.8f), 0f, wallCol);
-            DrawBox(new Vector3(-wallOff, -0.9f, 0), new Vector3(0.8f, 0.9f, wallSpan), 0f, wallCol);
-            DrawBox(new Vector3(wallOff, -0.9f, 0), new Vector3(0.8f, 0.9f, wallSpan), 0f, wallCol);
+            // Smooth rounded sandy seafloor
+            DrawMesh(_discMesh, new Vector3(0, -1.05f, 0), new Vector3(ArenaLimit * 1.12f, 1f, ArenaLimit * 1.12f), Vector3.Zero, new Color(40, 118, 128));
 
             foreach (var d in _decorations) DrawDecoration(d);
-            foreach (var b in _bubbles) DrawBox(b, new Vector3(0.14f), _swimTimer, new Color(180, 240, 255));
+            foreach (var b in _bubbles)
+                DrawMesh(_sphereMesh, b, new Vector3(0.11f), Vector3.Zero, new Color(190, 245, 255));
             foreach (var c in _creatures) DrawCreature(c);
             DrawCuteAxolotl();
             DrawHUD();
@@ -621,31 +650,35 @@ namespace AxolotlEvolution3D
             switch (d.Type)
             {
                 case DecorType.Rock:
-                    DrawBox(d.Position + new Vector3(0, 0.25f * s, 0), new Vector3(1.1f * s, 0.55f * s, 0.9f * s), d.Rotation, new Color(65, 90, 105));
-                    DrawBox(d.Position + new Vector3(0.2f * s, 0.55f * s, -0.1f * s), new Vector3(0.65f * s, 0.38f * s, 0.6f * s), d.Rotation + 0.5f, new Color(85, 110, 125));
+                    DrawMesh(_sphereMesh, d.Position + new Vector3(0, 0.22f * s, 0), new Vector3(0.7f * s, 0.38f * s, 0.6f * s), new Vector3(0, d.Rotation, 0), new Color(70, 96, 112));
+                    DrawMesh(_sphereMesh, d.Position + new Vector3(0.28f * s, 0.4f * s, -0.1f * s), new Vector3(0.42f * s, 0.28f * s, 0.38f * s), new Vector3(0, d.Rotation + 0.5f, 0), new Color(92, 118, 134));
                     break;
                 case DecorType.Coral:
-                    DrawBox(d.Position + new Vector3(0, 0.18f * s, 0), new Vector3(0.55f * s, 0.35f * s, 0.55f * s), d.Rotation, d.PrimaryColor);
-                    DrawBox(d.Position + new Vector3(0, 0.58f * s, 0), new Vector3(0.26f * s, 0.72f * s, 0.26f * s), d.Rotation, d.PrimaryColor);
-                    DrawBox(d.Position + new Vector3(0.28f * s, 0.48f * s, 0.12f * s), new Vector3(0.22f * s, 0.52f * s, 0.22f * s), d.Rotation + 0.4f, d.SecondaryColor);
-                    DrawBox(d.Position + new Vector3(-0.26f * s, 0.42f * s, -0.15f * s), new Vector3(0.2f * s, 0.45f * s, 0.2f * s), d.Rotation - 0.3f, d.SecondaryColor);
+                    DrawMesh(_sphereMesh, d.Position + new Vector3(0, 0.14f * s, 0), new Vector3(0.35f * s, 0.22f * s, 0.35f * s), new Vector3(0, d.Rotation, 0), d.PrimaryColor);
+                    DrawMesh(_coneMesh, d.Position + new Vector3(0, 0.42f * s, 0), new Vector3(0.18f * s, 0.62f * s, 0.18f * s), new Vector3(0, d.Rotation, 0.08f), d.PrimaryColor);
+                    DrawMesh(_coneMesh, d.Position + new Vector3(0.25f * s, 0.38f * s, 0.1f * s), new Vector3(0.14f * s, 0.48f * s, 0.14f * s), new Vector3(0.15f, d.Rotation + 0.4f, -0.45f), d.SecondaryColor);
+                    DrawMesh(_coneMesh, d.Position + new Vector3(-0.24f * s, 0.34f * s, -0.12f * s), new Vector3(0.14f * s, 0.44f * s, 0.14f * s), new Vector3(-0.15f, d.Rotation - 0.3f, 0.42f), d.SecondaryColor);
                     break;
                 case DecorType.Seaweed:
                     for (int seg = 0; seg < 4; seg++)
                     {
                         float sway = (float)Math.Sin(_swimTimer * 0.45f + d.Phase + seg * 0.6f) * (0.12f * (seg + 1) * s);
                         Color col = (seg % 2 == 0) ? d.PrimaryColor : d.SecondaryColor;
-                        DrawBox(d.Position + new Vector3(sway, (0.2f + seg * 0.36f) * s, sway * 0.4f), new Vector3(0.22f * s, 0.42f * s, 0.08f * s), d.Rotation + sway * 0.3f, col);
+                        DrawMesh(_capsuleMesh,
+                            d.Position + new Vector3(sway, (0.22f + seg * 0.35f) * s, sway * 0.4f),
+                            new Vector3(0.14f * s, 0.28f * s, 0.08f * s),
+                            new Vector3(0, d.Rotation, sway * 0.35f),
+                            col);
                     }
                     break;
                 case DecorType.Anemone:
                     float pulse = 1f + (float)Math.Sin(_swimTimer * 0.8f + d.Phase) * 0.12f;
-                    DrawBox(d.Position + new Vector3(0, 0.15f * s, 0), new Vector3(0.7f * s, 0.3f * s, 0.7f * s), d.Rotation, d.PrimaryColor);
-                    for (int t = 0; t < 4; t++)
+                    DrawMesh(_sphereMesh, d.Position + new Vector3(0, 0.12f * s, 0), new Vector3(0.42f * s, 0.22f * s, 0.42f * s), Vector3.Zero, d.PrimaryColor);
+                    for (int t = 0; t < 5; t++)
                     {
-                        float ang = d.Rotation + t * MathHelper.PiOver2;
-                        Vector3 off = new Vector3((float)Math.Cos(ang) * 0.22f * s, 0.4f * s * pulse, (float)Math.Sin(ang) * 0.22f * s);
-                        DrawBox(d.Position + off, new Vector3(0.14f * s, 0.38f * s * pulse, 0.14f * s), ang, d.SecondaryColor);
+                        float ang = d.Rotation + t * (MathHelper.TwoPi / 5f);
+                        Vector3 off = new Vector3((float)Math.Cos(ang) * 0.24f * s, 0.36f * s * pulse, (float)Math.Sin(ang) * 0.24f * s);
+                        DrawMesh(_coneMesh, d.Position + off, new Vector3(0.09f * s, 0.38f * s * pulse, 0.09f * s), new Vector3(0, -ang, 0.3f), d.SecondaryColor);
                     }
                     break;
             }
@@ -677,38 +710,47 @@ namespace AxolotlEvolution3D
             Vector3 right = new Vector3((float)Math.Cos(_axolotlRotation), 0, -(float)Math.Sin(_axolotlRotation));
             Vector3 up = Vector3.Up;
 
-            DrawBox(_axolotlPos, new Vector3(0.78f, 0.55f, 1.15f) * s, _axolotlRotation, bodyColor);
-            DrawBox(_axolotlPos - up * (0.22f * s), new Vector3(0.62f, 0.22f, 0.95f) * s, _axolotlRotation, bellyColor);
+            // Smooth rounded chubby body + belly (capsule lying horizontally along Z)
+            DrawMesh(_capsuleMesh, _axolotlPos, new Vector3(0.46f, 0.56f, 0.38f) * s, new Vector3(MathHelper.PiOver2, _axolotlRotation, 0), bodyColor);
+            DrawMesh(_sphereMesh, _axolotlPos - up * (0.14f * s), new Vector3(0.38f, 0.24f, 0.58f) * s, new Vector3(0, _axolotlRotation, 0), bellyColor);
 
+            // 4 rounded paddling legs
             float legSwing = (float)Math.Sin(_swimTimer * 1.2f) * 0.14f;
-            DrawBox(_axolotlPos + right * (0.52f * s) + fwd * (0.25f + legSwing) * s - up * (0.18f * s), new Vector3(0.32f, 0.2f, 0.22f) * s, _axolotlRotation, bodyColor);
-            DrawBox(_axolotlPos - right * (0.52f * s) + fwd * (0.25f - legSwing) * s - up * (0.18f * s), new Vector3(0.32f, 0.2f, 0.22f) * s, _axolotlRotation, bodyColor);
-            DrawBox(_axolotlPos + right * (0.52f * s) - fwd * (0.32f - legSwing) * s - up * (0.18f * s), new Vector3(0.32f, 0.2f, 0.22f) * s, _axolotlRotation, bodyColor);
-            DrawBox(_axolotlPos - right * (0.52f * s) - fwd * (0.32f + legSwing) * s - up * (0.18f * s), new Vector3(0.32f, 0.2f, 0.22f) * s, _axolotlRotation, bodyColor);
+            DrawMesh(_capsuleMesh, _axolotlPos + right * (0.42f * s) + fwd * (0.22f + legSwing) * s - up * (0.16f * s), new Vector3(0.14f, 0.22f, 0.14f) * s, new Vector3(0, _axolotlRotation, -MathHelper.PiOver2 + 0.3f), bodyColor);
+            DrawMesh(_capsuleMesh, _axolotlPos - right * (0.42f * s) + fwd * (0.22f - legSwing) * s - up * (0.16f * s), new Vector3(0.14f, 0.22f, 0.14f) * s, new Vector3(0, _axolotlRotation, MathHelper.PiOver2 - 0.3f), bodyColor);
+            DrawMesh(_capsuleMesh, _axolotlPos + right * (0.42f * s) - fwd * (0.28f - legSwing) * s - up * (0.16f * s), new Vector3(0.14f, 0.22f, 0.14f) * s, new Vector3(0, _axolotlRotation, -MathHelper.PiOver2 + 0.3f), bodyColor);
+            DrawMesh(_capsuleMesh, _axolotlPos - right * (0.42f * s) - fwd * (0.28f + legSwing) * s - up * (0.16f * s), new Vector3(0.14f, 0.22f, 0.14f) * s, new Vector3(0, _axolotlRotation, MathHelper.PiOver2 - 0.3f), bodyColor);
 
-            Vector3 headPos = _axolotlPos + fwd * (0.78f * s) + up * (0.08f * s);
-            DrawBox(headPos, new Vector3(1.0f, 0.65f, 0.78f) * s, _axolotlRotation, bodyColor);
+            // Smooth wide ellipsoid head
+            Vector3 headPos = _axolotlPos + fwd * (0.72f * s) + up * (0.08f * s);
+            DrawMesh(_sphereMesh, headPos, new Vector3(0.58f, 0.42f, 0.48f) * s, new Vector3(0, _axolotlRotation, 0), bodyColor);
 
-            Vector3 eyeL = headPos + right * (0.36f * s) + fwd * (0.36f * s) + up * (0.14f * s);
-            Vector3 eyeR = headPos - right * (0.36f * s) + fwd * (0.36f * s) + up * (0.14f * s);
-            DrawBox(eyeL, new Vector3(0.18f, 0.18f, 0.14f) * s, _axolotlRotation, Color.Black);
-            DrawBox(eyeR, new Vector3(0.18f, 0.18f, 0.14f) * s, _axolotlRotation, Color.Black);
-            DrawBox(eyeL + up * (0.05f * s) + fwd * (0.05f * s), new Vector3(0.06f, 0.06f, 0.06f) * s, _axolotlRotation, Color.White);
-            DrawBox(eyeR + up * (0.05f * s) + fwd * (0.05f * s), new Vector3(0.06f, 0.06f, 0.06f) * s, _axolotlRotation, Color.White);
+            // Big glossy eyes + white eye sparkles
+            Vector3 eyeL = headPos + right * (0.32f * s) + fwd * (0.32f * s) + up * (0.12f * s);
+            Vector3 eyeR = headPos - right * (0.32f * s) + fwd * (0.32f * s) + up * (0.12f * s);
+            DrawMesh(_sphereMesh, eyeL, new Vector3(0.11f) * s, Vector3.Zero, Color.Black);
+            DrawMesh(_sphereMesh, eyeR, new Vector3(0.11f) * s, Vector3.Zero, Color.Black);
+            DrawMesh(_sphereMesh, eyeL + up * (0.045f * s) + fwd * (0.06f * s), new Vector3(0.042f) * s, Vector3.Zero, Color.White);
+            DrawMesh(_sphereMesh, eyeR + up * (0.045f * s) + fwd * (0.06f * s), new Vector3(0.042f) * s, Vector3.Zero, Color.White);
 
-            DrawBox(headPos + fwd * (0.39f * s) - up * (0.12f * s), new Vector3(0.34f, 0.06f, 0.06f) * s, _axolotlRotation, new Color(160, 45, 85));
+            // Cute rosy cheek blushes
+            DrawMesh(_sphereMesh, headPos + right * (0.36f * s) + fwd * (0.28f * s) - up * (0.08f * s), new Vector3(0.09f, 0.055f, 0.05f) * s, new Vector3(0, _axolotlRotation, 0), new Color(255, 110, 145));
+            DrawMesh(_sphereMesh, headPos - right * (0.36f * s) + fwd * (0.28f * s) - up * (0.08f * s), new Vector3(0.09f, 0.055f, 0.05f) * s, new Vector3(0, _axolotlRotation, 0), new Color(255, 110, 145));
 
+            // 3 smooth conical external gill frills per side
             for (int g = -1; g <= 1; g++)
             {
-                Vector3 gOffset = up * (g * 0.18f * s) - fwd * (0.08f * s);
-                float len = (0.48f - Math.Abs(g) * 0.08f) * s;
-                DrawBox(headPos + right * (0.68f * s + gillFlutter) + gOffset, new Vector3(len, 0.11f * s, 0.14f * s), _axolotlRotation, gillColor);
-                DrawBox(headPos - right * (0.68f * s + gillFlutter) + gOffset, new Vector3(len, 0.11f * s, 0.14f * s), _axolotlRotation, gillColor);
+                Vector3 gOffset = up * (g * 0.16f * s) - fwd * (0.08f * s);
+                float len = (0.44f - Math.Abs(g) * 0.08f) * s;
+                float tilt = g * 0.35f;
+                DrawMesh(_coneMesh, headPos + right * (0.62f * s + gillFlutter) + gOffset, new Vector3(0.09f * s, len, 0.09f * s), new Vector3(0, _axolotlRotation, -MathHelper.PiOver2 + tilt), gillColor);
+                DrawMesh(_coneMesh, headPos - right * (0.62f * s + gillFlutter) + gOffset, new Vector3(0.09f * s, len, 0.09f * s), new Vector3(0, _axolotlRotation, MathHelper.PiOver2 - tilt), gillColor);
             }
 
-            Vector3 tailPos = _axolotlPos - fwd * (0.95f * s) + right * (sway * s);
-            DrawBox(tailPos, new Vector3(0.28f, 0.36f, 1.05f) * s, _axolotlRotation + sway, bodyColor);
-            DrawBox(tailPos + up * (0.12f * s), new Vector3(0.08f, 0.42f, 1.15f) * s, _axolotlRotation + sway, gillColor);
+            // Smooth tapered tail + dorsal fin
+            Vector3 tailPos = _axolotlPos - fwd * (0.88f * s) + right * (sway * s);
+            DrawMesh(_coneMesh, tailPos, new Vector3(0.24f, 0.92f, 0.28f) * s, new Vector3(-MathHelper.PiOver2, _axolotlRotation + sway, 0), bodyColor);
+            DrawMesh(_sphereMesh, tailPos + up * (0.12f * s), new Vector3(0.06f, 0.28f, 0.56f) * s, new Vector3(0, _axolotlRotation + sway, 0), gillColor);
         }
 
         private void DrawCreature(Creature c)
@@ -719,37 +761,36 @@ namespace AxolotlEvolution3D
             switch (c.Type)
             {
                 case SpeciesType.Plankton:
-                    DrawBox(c.Position + new Vector3(0, wiggle * 0.25f, 0), new Vector3(0.22f), c.SwimPhase, Color.LimeGreen);
+                    DrawMesh(_sphereMesh, c.Position + new Vector3(0, wiggle * 0.25f, 0), new Vector3(0.14f), Vector3.Zero, Color.LimeGreen);
                     break;
                 case SpeciesType.Shrimp:
-                    DrawBox(c.Position, new Vector3(0.25f, 0.2f, 0.45f), c.Rotation + wiggle, Color.Coral);
-                    DrawBox(c.Position - fwd * 0.26f, new Vector3(0.18f, 0.15f, 0.22f), c.Rotation + wiggle, Color.OrangeRed);
+                    DrawMesh(_capsuleMesh, c.Position, new Vector3(0.14f, 0.24f, 0.14f), new Vector3(MathHelper.PiOver2, c.Rotation + wiggle, 0), Color.Coral);
+                    DrawMesh(_coneMesh, c.Position - fwd * 0.26f, new Vector3(0.12f, 0.22f, 0.1f), new Vector3(-MathHelper.PiOver2, c.Rotation + wiggle, 0), Color.OrangeRed);
                     break;
                 case SpeciesType.Goldfish:
-                    DrawBox(c.Position, new Vector3(0.32f, 0.4f, 0.55f), c.Rotation, Color.Gold);
-                    DrawBox(c.Position - fwd * 0.38f, new Vector3(0.1f, 0.35f, 0.3f), c.Rotation + wiggle, Color.Orange);
+                    DrawMesh(_sphereMesh, c.Position, new Vector3(0.19f, 0.25f, 0.34f), new Vector3(0, c.Rotation, 0), Color.Gold);
+                    DrawMesh(_coneMesh, c.Position - fwd * 0.36f, new Vector3(0.08f, 0.32f, 0.22f), new Vector3(MathHelper.PiOver2, c.Rotation + wiggle, 0), Color.Orange);
                     break;
                 case SpeciesType.Crab:
-                    DrawBox(c.Position, new Vector3(0.75f, 0.32f, 0.58f), c.Rotation, Color.SteelBlue);
-                    DrawBox(c.Position + fwd * 0.42f, new Vector3(0.95f, 0.2f, 0.22f), c.Rotation, Color.DeepSkyBlue);
+                    DrawMesh(_sphereMesh, c.Position, new Vector3(0.45f, 0.22f, 0.35f), new Vector3(0, c.Rotation, 0), Color.SteelBlue);
+                    DrawMesh(_sphereMesh, c.Position + fwd * 0.32f, new Vector3(0.52f, 0.14f, 0.15f), new Vector3(0, c.Rotation, 0), Color.DeepSkyBlue);
                     break;
                 case SpeciesType.Pufferfish:
                     float puff = 1f + (float)Math.Sin(c.SwimPhase * 0.5f) * 0.12f;
-                    DrawBox(c.Position, new Vector3(0.68f * puff, 0.68f * puff, 0.68f * puff), c.Rotation, Color.MediumPurple);
-                    DrawBox(c.Position, new Vector3(0.92f * puff, 0.2f, 0.2f), c.Rotation + 0.7f, Color.Plum);
+                    DrawMesh(_sphereMesh, c.Position, new Vector3(0.42f * puff), Vector3.Zero, Color.MediumPurple);
+                    DrawMesh(_coneMesh, c.Position + new Vector3(0, 0.44f * puff, 0), new Vector3(0.12f, 0.24f, 0.12f), Vector3.Zero, Color.Plum);
                     break;
                 case SpeciesType.Shark:
                     Color sharkCol = _stage >= 5 ? new Color(160, 120, 160) : new Color(60, 72, 92);
-                    DrawBox(c.Position, new Vector3(0.85f, 0.72f, 1.9f), c.Rotation, sharkCol);
-                    DrawBox(c.Position + new Vector3(0, 0.62f, 0), new Vector3(0.15f, 0.6f, 0.5f), c.Rotation, sharkCol);
-                    DrawBox(c.Position - fwd * 1.15f, new Vector3(0.18f, 0.75f, 0.55f), c.Rotation + wiggle, sharkCol);
+                    DrawMesh(_capsuleMesh, c.Position, new Vector3(0.44f, 0.86f, 0.4f), new Vector3(MathHelper.PiOver2, c.Rotation, 0), sharkCol);
+                    DrawMesh(_coneMesh, c.Position + new Vector3(0, 0.58f, 0), new Vector3(0.12f, 0.58f, 0.3f), new Vector3(0, c.Rotation, 0), sharkCol);
+                    DrawMesh(_coneMesh, c.Position - fwd * 1.15f, new Vector3(0.12f, 0.62f, 0.36f), new Vector3(MathHelper.PiOver2, c.Rotation + wiggle, 0), sharkCol);
                     break;
             }
         }
 
         private void DrawMutationCard(Rectangle r, Color accent, int level, int iconType)
         {
-            // Dark card background + bright border
             _spriteBatch.Draw(_pixel, r, new Color(15, 28, 46, 235));
             _spriteBatch.Draw(_pixel, new Rectangle(r.X, r.Y, r.Width, 6), accent);
             _spriteBatch.Draw(_pixel, new Rectangle(r.X, r.Bottom - 6, r.Width, 6), accent);
@@ -759,19 +800,16 @@ namespace AxolotlEvolution3D
             int cx = r.Center.X;
             int cy = r.Center.Y - 12;
 
-            // Icon circle backdrop
-            _spriteBatch.Draw(_circleTex, new Rectangle(cx - 46, cy - 46, 92, 92), new Color(accent, 55));
+            _spriteBatch.Draw(_circleTex, new Rectangle(cx - 46, cy - 46, 92, 92), accent * 0.22f);
 
             if (iconType == 0)
             {
-                // Speed icon (double forward chevrons / lightning)
                 _spriteBatch.Draw(_pixel, new Rectangle(cx - 22, cy - 16, 28, 10), accent);
                 _spriteBatch.Draw(_pixel, new Rectangle(cx - 8, cy - 4, 30, 10), Color.White);
                 _spriteBatch.Draw(_pixel, new Rectangle(cx - 22, cy + 8, 28, 10), accent);
             }
             else if (iconType == 1)
             {
-                // Bite / Jaw icon (two opposing teeth rows)
                 _spriteBatch.Draw(_pixel, new Rectangle(cx - 24, cy - 22, 48, 14), accent);
                 _spriteBatch.Draw(_pixel, new Rectangle(cx - 20, cy - 8, 10, 10), Color.White);
                 _spriteBatch.Draw(_pixel, new Rectangle(cx - 5, cy - 8, 10, 10), Color.White);
@@ -780,16 +818,14 @@ namespace AxolotlEvolution3D
             }
             else
             {
-                // Titan HP icon (bright green cross)
                 _spriteBatch.Draw(_pixel, new Rectangle(cx - 10, cy - 28, 20, 56), accent);
                 _spriteBatch.Draw(_pixel, new Rectangle(cx - 28, cy - 10, 56, 20), accent);
             }
 
-            // Current level pips at bottom of card
             int pipStart = cx - 44;
             for (int i = 0; i < 4; i++)
             {
-                Color pipCol = (i < level) ? accent : new Color(255, 255, 255, 50);
+                Color pipCol = (i < level) ? accent : Color.White * 0.2f;
                 _spriteBatch.Draw(_pixel, new Rectangle(pipStart + i * 24, r.Bottom - 36, 16, 12), pipCol);
             }
         }
@@ -801,8 +837,7 @@ namespace AxolotlEvolution3D
             int w = GraphicsDevice.Viewport.Width;
             int h = GraphicsDevice.Viewport.Height;
 
-            // Top Center: Evolution XP Bar
-            int barW = Math.Min(420, w - 160);
+            int barW = Math.Max(120, Math.Min(420, w - 160));
             int barH = 20;
             int barX = (w - barW) / 2;
             int barY = 20;
@@ -815,57 +850,58 @@ namespace AxolotlEvolution3D
                 4 => new Color(255, 215, 70),
                 _ => new Color(90, 255, 240)
             };
-            _spriteBatch.Draw(_pixel, new Rectangle(barX - 4, barY - 4, barW + 8, barH + 8), new Color(0, 0, 0, 140));
+            _spriteBatch.Draw(_pixel, new Rectangle(barX - 4, barY - 4, barW + 8, barH + 8), Color.Black * 0.55f);
             _spriteBatch.Draw(_pixel, new Rectangle(barX, barY, (int)(barW * progress), barH), fillCol);
 
             for (int i = 1; i <= 5; i++)
             {
-                Color pip = i <= _stage ? Color.White : new Color(255, 255, 255, 60);
+                Color pip = i <= _stage ? Color.White : Color.White * 0.24f;
                 _spriteBatch.Draw(_pixel, new Rectangle(barX + (i - 1) * 26, barY + barH + 8, 16, 8), pip);
             }
 
-            // Top-Left: HP Bar
             int hpW = 180;
             float hpPct = MathHelper.Clamp(_hp / _maxHp, 0f, 1f);
-            _spriteBatch.Draw(_pixel, new Rectangle(24, 20, hpW + 6, 18), new Color(0, 0, 0, 140));
+            _spriteBatch.Draw(_pixel, new Rectangle(24, 20, hpW + 6, 18), Color.Black * 0.55f);
             _spriteBatch.Draw(_pixel, new Rectangle(27, 23, (int)(hpW * hpPct), 12), Color.Lerp(Color.Red, Color.LimeGreen, hpPct));
 
-            // Top-Right: Stamina Bar
             float stPct = MathHelper.Clamp(_stamina / 100f, 0f, 1f);
-            _spriteBatch.Draw(_pixel, new Rectangle(w - hpW - 30, 20, hpW + 6, 18), new Color(0, 0, 0, 140));
+            _spriteBatch.Draw(_pixel, new Rectangle(w - hpW - 30, 20, hpW + 6, 18), Color.Black * 0.55f);
             _spriteBatch.Draw(_pixel, new Rectangle(w - hpW - 27, 23, (int)(hpW * stPct), 12), Color.DeepSkyBlue);
 
             if (_choosingMutation)
             {
-                // Dim overlay + 3 Mutation cards
-                _spriteBatch.Draw(_pixel, new Rectangle(0, 0, w, h), new Color(0, 0, 0, 150));
+                _spriteBatch.Draw(_pixel, new Rectangle(0, 0, w, h), Color.Black * 0.6f);
                 DrawMutationCard(_cardSpeedRect, Color.DeepSkyBlue, _speedLevel, 0);
                 DrawMutationCard(_cardBiteRect, Color.HotPink, _biteLevel, 1);
                 DrawMutationCard(_cardHpRect, Color.LimeGreen, _hpLevel, 2);
             }
             else
             {
-                // Bottom-Left: Virtual Joystick
                 Vector2 baseCenter = _joystickActive ? _joystickOrigin : new Vector2(150, h - 150);
                 Vector2 knobCenter = _joystickActive ? _joystickKnob : baseCenter;
                 int baseSize = (int)(JoystickRadius * 2f);
                 int knobSize = 72;
-                _spriteBatch.Draw(_circleTex, new Rectangle((int)(baseCenter.X - baseSize / 2f), (int)(baseCenter.Y - baseSize / 2f), baseSize, baseSize), new Color(255, 255, 255, _joystickActive ? 90 : 45));
-                _spriteBatch.Draw(_circleTex, new Rectangle((int)(knobCenter.X - knobSize / 2f), (int)(knobCenter.Y - knobSize / 2f), knobSize, knobSize), new Color(255, 210, 230, _joystickActive ? 220 : 120));
+                _spriteBatch.Draw(_circleTex, new Rectangle((int)(baseCenter.X - baseSize / 2f), (int)(baseCenter.Y - baseSize / 2f), baseSize, baseSize), Color.White * (_joystickActive ? 0.35f : 0.18f));
+                _spriteBatch.Draw(_circleTex, new Rectangle((int)(knobCenter.X - knobSize / 2f), (int)(knobCenter.Y - knobSize / 2f), knobSize, knobSize), new Color(255, 210, 230) * (_joystickActive ? 0.86f : 0.47f));
 
-                // Bottom-Right: Dash Button
                 int dashSize = 136;
                 Vector2 dashCenter = new Vector2(w - 135, h - 135);
-                Color dashCol = _stamina >= 35f ? new Color(100, 225, 255, _dashPressed ? 230 : 165) : new Color(120, 120, 120, 90);
+                Color dashCol = _stamina >= 35f ? new Color(100, 225, 255) * (_dashPressed ? 0.9f : 0.65f) : new Color(120, 120, 120) * 0.35f;
                 _spriteBatch.Draw(_circleTex, new Rectangle((int)(dashCenter.X - dashSize / 2f), (int)(dashCenter.Y - dashSize / 2f), dashSize, dashSize), dashCol);
             }
 
             _spriteBatch.End();
         }
 
-        private void DrawBox(Vector3 position, Vector3 scale, float rotY, Color tint)
+        private void DrawMesh(ProceduralMesh mesh, Vector3 position, Vector3 scale, Vector3 rotation, Color tint)
         {
-            _effect.World = Matrix.CreateScale(scale) * Matrix.CreateRotationY(rotY) * Matrix.CreateTranslation(position);
+            if (_effect == null || mesh == null || mesh.Vertices == null || mesh.Indices == null) return;
+
+            _effect.World = Matrix.CreateScale(scale)
+                * Matrix.CreateRotationX(rotation.X)
+                * Matrix.CreateRotationZ(rotation.Z)
+                * Matrix.CreateRotationY(rotation.Y)
+                * Matrix.CreateTranslation(position);
             _effect.DiffuseColor = tint.ToVector3();
 
             foreach (var pass in _effect.CurrentTechnique.Passes)
@@ -873,34 +909,130 @@ namespace AxolotlEvolution3D
                 pass.Apply();
                 GraphicsDevice.DrawUserIndexedPrimitives(
                     PrimitiveType.TriangleList,
-                    _cubeVertices, 0, _cubeVertices.Length,
-                    _cubeIndices, 0, _cubeIndices.Length / 3);
+                    mesh.Vertices, 0, mesh.Vertices.Length,
+                    mesh.Indices, 0, mesh.Indices.Length / 3);
             }
         }
 
-        private void BuildCubeGeometry()
+        private ProceduralMesh BuildSphereMesh(int stacks, int slices)
         {
-            _cubeVertices = new VertexPositionColor[]
-            {
-                new VertexPositionColor(new Vector3(-0.5f, -0.5f,  0.5f), Color.White),
-                new VertexPositionColor(new Vector3( 0.5f, -0.5f,  0.5f), Color.White),
-                new VertexPositionColor(new Vector3( 0.5f,  0.5f,  0.5f), Color.White),
-                new VertexPositionColor(new Vector3(-0.5f,  0.5f,  0.5f), Color.White),
-                new VertexPositionColor(new Vector3(-0.5f, -0.5f, -0.5f), Color.LightGray),
-                new VertexPositionColor(new Vector3( 0.5f, -0.5f, -0.5f), Color.LightGray),
-                new VertexPositionColor(new Vector3( 0.5f,  0.5f, -0.5f), Color.LightGray),
-                new VertexPositionColor(new Vector3(-0.5f,  0.5f, -0.5f), Color.LightGray),
-            };
+            var verts = new List<VertexPositionNormalColor>();
+            var inds = new List<short>();
 
-            _cubeIndices = new short[]
+            for (int i = 0; i <= stacks; i++)
             {
-                0,1,2, 0,2,3,
-                1,5,6, 1,6,2,
-                5,4,7, 5,7,6,
-                4,0,3, 4,3,7,
-                3,2,6, 3,6,7,
-                4,5,1, 4,1,0
-            };
+                float phi = MathHelper.Pi * i / stacks;
+                float sinPhi = (float)Math.Sin(phi);
+                float cosPhi = (float)Math.Cos(phi);
+
+                for (int j = 0; j <= slices; j++)
+                {
+                    float theta = MathHelper.TwoPi * j / slices;
+                    float x = sinPhi * (float)Math.Cos(theta);
+                    float y = cosPhi;
+                    float z = sinPhi * (float)Math.Sin(theta);
+                    Vector3 n = new Vector3(x, y, z);
+                    verts.Add(new VertexPositionNormalColor(n, n, Color.White));
+                }
+            }
+
+            int stride = slices + 1;
+            for (int i = 0; i < stacks; i++)
+            {
+                for (int j = 0; j < slices; j++)
+                {
+                    short a = (short)(i * stride + j);
+                    short b = (short)(a + stride);
+                    inds.Add(a); inds.Add(b); inds.Add((short)(a + 1));
+                    inds.Add(b); inds.Add((short)(b + 1)); inds.Add((short)(a + 1));
+                }
+            }
+            return new ProceduralMesh { Vertices = verts.ToArray(), Indices = inds.ToArray() };
+        }
+
+        private ProceduralMesh BuildCapsuleMesh(int stacks, int slices, float halfHeight, float radius)
+        {
+            var verts = new List<VertexPositionNormalColor>();
+            var inds = new List<short>();
+
+            for (int i = 0; i <= stacks; i++)
+            {
+                float phi = MathHelper.Pi * i / stacks;
+                float sinPhi = (float)Math.Sin(phi);
+                float cosPhi = (float)Math.Cos(phi);
+                float yOff = cosPhi >= 0 ? halfHeight * 0.5f : -halfHeight * 0.5f;
+
+                for (int j = 0; j <= slices; j++)
+                {
+                    float theta = MathHelper.TwoPi * j / slices;
+                    float nx = sinPhi * (float)Math.Cos(theta);
+                    float ny = cosPhi;
+                    float nz = sinPhi * (float)Math.Sin(theta);
+                    Vector3 pos = new Vector3(nx * radius, ny * radius + yOff, nz * radius);
+                    verts.Add(new VertexPositionNormalColor(pos, new Vector3(nx, ny, nz), Color.White));
+                }
+            }
+
+            int stride = slices + 1;
+            for (int i = 0; i < stacks; i++)
+            {
+                for (int j = 0; j < slices; j++)
+                {
+                    short a = (short)(i * stride + j);
+                    short b = (short)(a + stride);
+                    inds.Add(a); inds.Add(b); inds.Add((short)(a + 1));
+                    inds.Add(b); inds.Add((short)(b + 1)); inds.Add((short)(a + 1));
+                }
+            }
+            return new ProceduralMesh { Vertices = verts.ToArray(), Indices = inds.ToArray() };
+        }
+
+        private ProceduralMesh BuildConeMesh(int slices)
+        {
+            var verts = new List<VertexPositionNormalColor>();
+            var inds = new List<short>();
+
+            verts.Add(new VertexPositionNormalColor(new Vector3(0, 0.5f, 0), Vector3.Up, Color.White));
+            verts.Add(new VertexPositionNormalColor(new Vector3(0, -0.5f, 0), Vector3.Down, Color.White));
+
+            for (int j = 0; j <= slices; j++)
+            {
+                float theta = MathHelper.TwoPi * j / slices;
+                float x = (float)Math.Cos(theta);
+                float z = (float)Math.Sin(theta);
+                Vector3 n = Vector3.Normalize(new Vector3(x, 0.5f, z));
+                verts.Add(new VertexPositionNormalColor(new Vector3(x * 0.5f, -0.5f, z * 0.5f), n, Color.White));
+            }
+
+            for (int j = 0; j < slices; j++)
+            {
+                short rimA = (short)(2 + j);
+                short rimB = (short)(2 + j + 1);
+                inds.Add(0); inds.Add(rimA); inds.Add(rimB);
+                inds.Add(1); inds.Add(rimB); inds.Add(rimA);
+            }
+            return new ProceduralMesh { Vertices = verts.ToArray(), Indices = inds.ToArray() };
+        }
+
+        private ProceduralMesh BuildDiscMesh(int slices)
+        {
+            var verts = new List<VertexPositionNormalColor>();
+            var inds = new List<short>();
+
+            verts.Add(new VertexPositionNormalColor(Vector3.Zero, Vector3.Up, Color.White));
+            for (int j = 0; j <= slices; j++)
+            {
+                float theta = MathHelper.TwoPi * j / slices;
+                verts.Add(new VertexPositionNormalColor(new Vector3((float)Math.Cos(theta), 0, (float)Math.Sin(theta)), Vector3.Up, Color.White));
+            }
+
+            for (int j = 0; j < slices; j++)
+            {
+                inds.Add(0);
+                inds.Add((short)(1 + j));
+                inds.Add((short)(1 + j + 1));
+            }
+            return new ProceduralMesh { Vertices = verts.ToArray(), Indices = inds.ToArray() };
         }
     }
 }
