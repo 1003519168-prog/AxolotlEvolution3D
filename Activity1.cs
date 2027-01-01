@@ -1,7 +1,6 @@
 using System;
 using Android.App;
 using Android.Content.PM;
-using Android.Graphics;
 using Android.OS;
 using Android.Views;
 using Android.Widget;
@@ -16,6 +15,7 @@ namespace AxolotlEvolution3D
         AlwaysRetainTaskState = true,
         LaunchMode = LaunchMode.SingleInstance,
         ScreenOrientation = ScreenOrientation.SensorLandscape,
+        Theme = "@android:style/Theme.NoTitleBar.Fullscreen",
         ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden | ConfigChanges.ScreenSize | ConfigChanges.UiMode
     )]
     public class Activity1 : AndroidGameActivity
@@ -27,7 +27,6 @@ namespace AxolotlEvolution3D
         {
             base.OnCreate(bundle);
 
-            // Catch any unhandled exceptions and show them on screen instead of closing
             AppDomain.CurrentDomain.UnhandledException += (s, e) =>
             {
                 ShowError(e.ExceptionObject?.ToString() ?? "Unknown unhandled exception");
