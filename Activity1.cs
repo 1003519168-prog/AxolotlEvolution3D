@@ -12,6 +12,7 @@ namespace AxolotlEvolution3D
     [Activity(
         Label = "Axolotl Evolution 3D",
         MainLauncher = true,
+        Exported = true,
         AlwaysRetainTaskState = true,
         LaunchMode = LaunchMode.SingleInstance,
         ScreenOrientation = ScreenOrientation.SensorLandscape,
