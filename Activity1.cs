@@ -1,7 +1,10 @@
+using System;
 using Android.App;
 using Android.Content.PM;
+using Android.Graphics;
 using Android.OS;
 using Android.Views;
+using Android.Widget;
 using Microsoft.Xna.Framework;
 
 namespace AxolotlEvolution3D
@@ -11,8 +14,8 @@ namespace AxolotlEvolution3D
         MainLauncher = true,
         AlwaysRetainTaskState = true,
         LaunchMode = LaunchMode.SingleInstance,
-        ScreenOrientation = ScreenOrientation.Landscape,
-        ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden | ConfigChanges.ScreenSize
+        ScreenOrientation = ScreenOrientation.SensorLandscape,
+        ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden | ConfigChanges.ScreenSize | ConfigChanges.UiMode
     )]
     public class Activity1 : AndroidGameActivity
     {
@@ -23,11 +26,54 @@ namespace AxolotlEvolution3D
         {
             base.OnCreate(bundle);
 
-            _game = new Game1();
-            _view = _game.Services.GetService(typeof(View)) as View;
+            // Catch any unhandled exceptions and show them on screen instead of closing
+            AppDomain.CurrentDomain.UnhandledException += (s, e) =>
+            {
+                ShowError(e.ExceptionObject?.ToString() ?? "Unknown unhandled exception");
+            };
 
-            SetContentView(_view);
-            _game.Run();
+            Android.Runtime.AndroidEnvironment.UnhandledExceptionRaiser += (s, e) =>
+            {
+                ShowError(e.Exception?.ToString() ?? "Unknown Android exception");
+                e.Handled = true;
+            };
+
+            try
+            {
+                _game = new Game1();
+                _view = _game.Services.GetService(typeof(View)) as View;
+
+                if (_view == null)
+                {
+                    ShowError("MonoGame returned a null View. Check GraphicsDevice initialization.");
+                    return;
+                }
+
+                SetContentView(_view);
+                _game.Run();
+            }
+            catch (Exception ex)
+            {
+                ShowError(ex.ToString());
+            }
+        }
+
+        private void ShowError(string message)
+        {
+            RunOnUiThread(() =>
+            {
+                var scroll = new ScrollView(this);
+                var tv = new TextView(this)
+                {
+                    Text = "CRASH REPORT:\n\n" + message,
+                    TextSize = 12f
+                };
+                tv.SetTextColor(Color.White);
+                tv.SetBackgroundColor(Color.DarkRed);
+                tv.SetPadding(32, 32, 32, 32);
+                scroll.AddView(tv);
+                SetContentView(scroll);
+            });
         }
     }
 }
