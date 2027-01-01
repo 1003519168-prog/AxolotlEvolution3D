@@ -94,6 +94,8 @@ namespace AxolotlEvolution3D
         {
             _graphics = new GraphicsDeviceManager(this);
             _graphics.IsFullScreen = true;
+            _graphics.PreferredDepthStencilFormat = DepthFormat.Depth16;
+            _graphics.GraphicsProfile = GraphicsProfile.Reach;
             _graphics.SupportedOrientations = DisplayOrientation.LandscapeLeft | DisplayOrientation.LandscapeRight;
         }
 
