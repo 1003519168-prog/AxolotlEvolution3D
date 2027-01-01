@@ -1,0 +1,35 @@
+name: Build MonoGame Android APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Setup Java JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install .NET Android Workload
+        run: dotnet workload install android
+
+      - name: Restore & Build Signed Debug APK
+        run: dotnet publish AxolotlEvolution3D/AxolotlEvolution3D.csproj -f net8.0-android -c Debug -p:AndroidPackageFormat=apk
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AxolotlEvolution3D-APK
+          path: AxolotlEvolution3D/bin/Debug/net8.0-android/publish/*.apk
