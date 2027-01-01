@@ -5,5 +5,9 @@
           android:versionName="1.0">
   <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="36" />
   <uses-feature android:glEsVersion="0x00020000" android:required="true" />
-  <application android:label="Axolotl Evolution 3D" android:hardwareAccelerated="true"></application>
+  <application
+      android:label="Axolotl Evolution 3D"
+      android:hardwareAccelerated="true"
+      android:extractNativeLibs="true">
+  </application>
 </manifest>
