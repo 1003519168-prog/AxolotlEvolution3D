@@ -68,8 +68,8 @@ namespace AxolotlEvolution3D
                     Text = "CRASH REPORT:\n\n" + message,
                     TextSize = 12f
                 };
-                tv.SetTextColor(Color.White);
-                tv.SetBackgroundColor(Color.DarkRed);
+                tv.SetTextColor(Android.Graphics.Color.White);
+                tv.SetBackgroundColor(Android.Graphics.Color.DarkRed);
                 tv.SetPadding(32, 32, 32, 32);
                 scroll.AddView(tv);
                 SetContentView(scroll);
