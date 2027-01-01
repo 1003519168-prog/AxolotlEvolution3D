@@ -7,6 +7,7 @@ using Microsoft.Xna.Framework.Input.Touch;
 namespace AxolotlEvolution3D
 {
     public enum SpeciesType { Shrimp, Goldfish, Crab, Shark }
+    public enum DecorType { Rock, Coral, Seaweed, Anemone }
 
     public class Creature
     {
@@ -18,6 +19,17 @@ namespace AxolotlEvolution3D
         public int RequiredStage;
         public int XpValue;
         public Vector3 Target;
+    }
+
+    public class Decoration
+    {
+        public DecorType Type;
+        public Vector3 Position;
+        public float Scale;
+        public float Rotation;
+        public Color PrimaryColor;
+        public Color SecondaryColor;
+        public float Phase;
     }
 
     public class Game1 : Game
@@ -46,9 +58,10 @@ namespace AxolotlEvolution3D
         private Vector2 _moveInput = Vector2.Zero;
         private const float JoystickRadius = 90f;
 
-        // World & Creatures
+        // World, Creatures & Decorations
         private const float ArenaLimit = 12f;
         private List<Creature> _creatures = new List<Creature>();
+        private List<Decoration> _decorations = new List<Decoration>();
         private List<Vector3> _bubbles = new List<Vector3>();
         private Random _rng = new Random();
 
@@ -75,7 +88,9 @@ namespace AxolotlEvolution3D
             for (int i = 0; i < 4; i++) SpawnCreature(SpeciesType.Crab);
             for (int i = 0; i < 2; i++) SpawnCreature(SpeciesType.Shark);
 
-            for (int i = 0; i < 25; i++)
+            GenerateReefDecorations();
+
+            for (int i = 0; i < 30; i++)
             {
                 _bubbles.Add(new Vector3(
                     (float)(_rng.NextDouble() * ArenaLimit * 2 - ArenaLimit),
@@ -84,6 +99,87 @@ namespace AxolotlEvolution3D
             }
 
             base.Initialize();
+        }
+
+        private void GenerateReefDecorations()
+        {
+            Color[] coralPalette = new[]
+            {
+                new Color(255, 110, 140), // Coral Pink
+                new Color(255, 150, 75),  // Reef Orange
+                new Color(195, 120, 255), // Lavender
+                new Color(255, 210, 100)  // Warm Gold
+            };
+
+            Color[] anemonePalette = new[]
+            {
+                new Color(110, 255, 220), // Glowing Aqua
+                new Color(255, 130, 225), // Neon Magenta
+                new Color(170, 255, 120)  // Soft Lime
+            };
+
+            // Scatter rocks & coral clusters
+            for (int i = 0; i < 16; i++)
+            {
+                Vector3 pos = RandomDecorPoint(keepCenterClear: true);
+                Color col = coralPalette[_rng.Next(coralPalette.Length)];
+                _decorations.Add(new Decoration
+                {
+                    Type = (i % 3 == 0) ? DecorType.Rock : DecorType.Coral,
+                    Position = new Vector3(pos.X, -1.0f, pos.Z),
+                    Scale = 0.7f + (float)_rng.NextDouble() * 0.75f,
+                    Rotation = (float)(_rng.NextDouble() * Math.PI * 2),
+                    PrimaryColor = col,
+                    SecondaryColor = Color.Lerp(col, Color.White, 0.35f),
+                    Phase = (float)(_rng.NextDouble() * Math.PI * 2)
+                });
+            }
+
+            // Swaying kelp / seaweed around the reef
+            for (int i = 0; i < 18; i++)
+            {
+                Vector3 pos = RandomDecorPoint(keepCenterClear: true);
+                _decorations.Add(new Decoration
+                {
+                    Type = DecorType.Seaweed,
+                    Position = new Vector3(pos.X, -1.0f, pos.Z),
+                    Scale = 0.8f + (float)_rng.NextDouble() * 0.9f,
+                    Rotation = (float)(_rng.NextDouble() * Math.PI * 2),
+                    PrimaryColor = new Color(35, 155, 100),
+                    SecondaryColor = new Color(65, 200, 125),
+                    Phase = (float)(_rng.NextDouble() * Math.PI * 2)
+                });
+            }
+
+            // Glowing sea anemones
+            for (int i = 0; i < 10; i++)
+            {
+                Vector3 pos = RandomDecorPoint(keepCenterClear: true);
+                Color tipCol = anemonePalette[_rng.Next(anemonePalette.Length)];
+                _decorations.Add(new Decoration
+                {
+                    Type = DecorType.Anemone,
+                    Position = new Vector3(pos.X, -1.0f, pos.Z),
+                    Scale = 0.65f + (float)_rng.NextDouble() * 0.45f,
+                    Rotation = (float)(_rng.NextDouble() * Math.PI * 2),
+                    PrimaryColor = new Color(60, 85, 105),
+                    SecondaryColor = tipCol,
+                    Phase = (float)(_rng.NextDouble() * Math.PI * 2)
+                });
+            }
+        }
+
+        private Vector3 RandomDecorPoint(bool keepCenterClear)
+        {
+            Vector3 p;
+            do
+            {
+                p = new Vector3(
+                    (float)(_rng.NextDouble() * (ArenaLimit * 1.95f) - ArenaLimit * 0.975f),
+                    -1.0f,
+                    (float)(_rng.NextDouble() * (ArenaLimit * 1.95f) - ArenaLimit * 0.975f));
+            } while (keepCenterClear && Math.Sqrt(p.X * p.X + p.Z * p.Z) < 3.5);
+            return p;
         }
 
         protected override void LoadContent()
@@ -95,11 +191,9 @@ namespace AxolotlEvolution3D
                 LightingEnabled = false
             };
 
-            // 1x1 white pixel for HUD bars
             _pixel = new Texture2D(GraphicsDevice, 1, 1);
             _pixel.SetData(new[] { Color.White });
 
-            // Procedural circle for joystick
             _circleTex = CreateCircleTexture(128);
 
             BuildCubeGeometry();
@@ -290,15 +384,12 @@ namespace AxolotlEvolution3D
 
                 float distToPlayer = Vector3.Distance(c.Position, _axolotlPos);
 
-                // AI behavior
                 if (c.Type == SpeciesType.Shark && _stage < c.RequiredStage && distToPlayer < 6.5f)
                 {
-                    // Predator chases smaller axolotl
                     c.Target = _axolotlPos;
                 }
                 else if (c.RequiredStage <= _stage && distToPlayer < 3.5f)
                 {
-                    // Prey tries to flee
                     Vector3 away = Vector3.Normalize(c.Position - _axolotlPos + new Vector3(0.01f, 0, 0.01f));
                     c.Target = c.Position + away * 3f;
                 }
@@ -319,7 +410,6 @@ namespace AxolotlEvolution3D
                 c.Position.X = MathHelper.Clamp(c.Position.X, -ArenaLimit, ArenaLimit);
                 c.Position.Z = MathHelper.Clamp(c.Position.Z, -ArenaLimit, ArenaLimit);
 
-                // Collision with Axolotl
                 float eatDist = 0.85f * _axolotlScale;
                 if (distToPlayer < eatDist)
                 {
@@ -333,7 +423,6 @@ namespace AxolotlEvolution3D
                     }
                     else
                     {
-                        // Too big to eat! Bounce away gently
                         Vector3 bounce = Vector3.Normalize(_axolotlPos - c.Position + new Vector3(0.01f, 0, 0.01f));
                         _knockback = bounce * 8f;
                     }
@@ -360,10 +449,21 @@ namespace AxolotlEvolution3D
             _effect.View = _view;
             _effect.Projection = _projection;
 
-            // Sandy floor + subtle border
+            // Sandy floor
             DrawBox(new Vector3(0, -1.2f, 0), new Vector3(ArenaLimit * 2.2f, 0.3f, ArenaLimit * 2.2f), 0f, new Color(40, 110, 120));
-            DrawBox(new Vector3(0, -1.0f, -ArenaLimit - 0.5f), new Vector3(ArenaLimit * 2.2f, 0.8f, 0.6f), 0f, new Color(25, 80, 95));
-            DrawBox(new Vector3(0, -1.0f, ArenaLimit + 0.5f), new Vector3(ArenaLimit * 2.2f, 0.8f, 0.6f), 0f, new Color(25, 80, 95));
+
+            // 4-sided reef border
+            Color wallCol = new Color(25, 80, 95);
+            float wallSpan = ArenaLimit * 2.2f;
+            float wallOff = ArenaLimit + 0.6f;
+            DrawBox(new Vector3(0, -0.9f, -wallOff), new Vector3(wallSpan, 0.9f, 0.8f), 0f, wallCol);
+            DrawBox(new Vector3(0, -0.9f, wallOff), new Vector3(wallSpan, 0.9f, 0.8f), 0f, wallCol);
+            DrawBox(new Vector3(-wallOff, -0.9f, 0), new Vector3(0.8f, 0.9f, wallSpan), 0f, wallCol);
+            DrawBox(new Vector3(wallOff, -0.9f, 0), new Vector3(0.8f, 0.9f, wallSpan), 0f, wallCol);
+
+            // Draw Coral Reef Decorations
+            foreach (var d in _decorations)
+                DrawDecoration(d);
 
             // Bubbles
             foreach (var b in _bubbles)
@@ -382,14 +482,59 @@ namespace AxolotlEvolution3D
             base.Draw(gameTime);
         }
 
+        private void DrawDecoration(Decoration d)
+        {
+            float s = d.Scale;
+            switch (d.Type)
+            {
+                case DecorType.Rock:
+                    DrawBox(d.Position + new Vector3(0, 0.25f * s, 0), new Vector3(1.1f * s, 0.55f * s, 0.9f * s), d.Rotation, new Color(65, 90, 105));
+                    DrawBox(d.Position + new Vector3(0.2f * s, 0.55f * s, -0.1f * s), new Vector3(0.65f * s, 0.38f * s, 0.6f * s), d.Rotation + 0.5f, new Color(85, 110, 125));
+                    break;
+
+                case DecorType.Coral:
+                    // Base + 3 branching arms
+                    DrawBox(d.Position + new Vector3(0, 0.18f * s, 0), new Vector3(0.55f * s, 0.35f * s, 0.55f * s), d.Rotation, d.PrimaryColor);
+                    DrawBox(d.Position + new Vector3(0, 0.58f * s, 0), new Vector3(0.26f * s, 0.72f * s, 0.26f * s), d.Rotation, d.PrimaryColor);
+                    DrawBox(d.Position + new Vector3(0.28f * s, 0.48f * s, 0.12f * s), new Vector3(0.22f * s, 0.52f * s, 0.22f * s), d.Rotation + 0.4f, d.SecondaryColor);
+                    DrawBox(d.Position + new Vector3(-0.26f * s, 0.42f * s, -0.15f * s), new Vector3(0.2f * s, 0.45f * s, 0.2f * s), d.Rotation - 0.3f, d.SecondaryColor);
+                    break;
+
+                case DecorType.Seaweed:
+                    // 4 stacked swaying segments
+                    for (int seg = 0; seg < 4; seg++)
+                    {
+                        float sway = (float)Math.Sin(_swimTimer * 0.45f + d.Phase + seg * 0.6f) * (0.12f * (seg + 1) * s);
+                        Color col = (seg % 2 == 0) ? d.PrimaryColor : d.SecondaryColor;
+                        DrawBox(
+                            d.Position + new Vector3(sway, (0.2f + seg * 0.36f) * s, sway * 0.4f),
+                            new Vector3(0.22f * s, 0.42f * s, 0.08f * s),
+                            d.Rotation + sway * 0.3f,
+                            col);
+                    }
+                    break;
+
+                case DecorType.Anemone:
+                    float pulse = 1f + (float)Math.Sin(_swimTimer * 0.8f + d.Phase) * 0.12f;
+                    DrawBox(d.Position + new Vector3(0, 0.15f * s, 0), new Vector3(0.7f * s, 0.3f * s, 0.7f * s), d.Rotation, d.PrimaryColor);
+                    for (int t = 0; t < 4; t++)
+                    {
+                        float ang = d.Rotation + t * (MathHelper.PiOver2);
+                        Vector3 off = new Vector3((float)Math.Cos(ang) * 0.22f * s, 0.4f * s * pulse, (float)Math.Sin(ang) * 0.22f * s);
+                        DrawBox(d.Position + off, new Vector3(0.14f * s, 0.38f * s * pulse, 0.14f * s), ang, d.SecondaryColor);
+                    }
+                    break;
+            }
+        }
+
         private void DrawCuteAxolotl()
         {
             Color bodyColor = _stage switch
             {
-                1 => new Color(255, 200, 220), // Baby pastel pink
-                2 => new Color(255, 150, 195), // Juvenile bubblegum pink
-                3 => new Color(255, 220, 115), // Adult golden axolotl
-                _ => new Color(115, 255, 245)  // Elder cyan dragon-lotl
+                1 => new Color(255, 200, 220),
+                2 => new Color(255, 150, 195),
+                3 => new Color(255, 220, 115),
+                _ => new Color(115, 255, 245)
             };
             Color bellyColor = Color.Lerp(bodyColor, Color.White, 0.45f);
             Color gillColor = _stage switch
@@ -407,7 +552,7 @@ namespace AxolotlEvolution3D
             Vector3 right = new Vector3((float)Math.Cos(_axolotlRotation), 0, -(float)Math.Sin(_axolotlRotation));
             Vector3 up = Vector3.Up;
 
-            // Chubby Body & Belly
+            // Body & Belly
             DrawBox(_axolotlPos, new Vector3(0.78f, 0.55f, 1.15f) * s, _axolotlRotation, bodyColor);
             DrawBox(_axolotlPos - up * (0.22f * s), new Vector3(0.62f, 0.22f, 0.95f) * s, _axolotlRotation, bellyColor);
 
@@ -483,7 +628,6 @@ namespace AxolotlEvolution3D
             int w = GraphicsDevice.Viewport.Width;
             int h = GraphicsDevice.Viewport.Height;
 
-            // Top Evolution XP Progress Bar
             int barW = Math.Min(420, w - 80);
             int barH = 22;
             int barX = (w - barW) / 2;
@@ -501,14 +645,12 @@ namespace AxolotlEvolution3D
             _spriteBatch.Draw(_pixel, new Rectangle(barX - 4, barY - 4, barW + 8, barH + 8), new Color(0, 0, 0, 130));
             _spriteBatch.Draw(_pixel, new Rectangle(barX, barY, (int)(barW * progress), barH), fillCol);
 
-            // Stage indicator pips
             for (int i = 1; i <= 4; i++)
             {
                 Color pip = i <= _stage ? Color.White : new Color(255, 255, 255, 60);
                 _spriteBatch.Draw(_pixel, new Rectangle(barX + (i - 1) * 28, barY + barH + 10, 18, 10), pip);
             }
 
-            // Virtual Joystick (always shows subtle hint bottom-left when idle)
             Vector2 baseCenter = _joystickActive ? _joystickOrigin : new Vector2(150, h - 150);
             Vector2 knobCenter = _joystickActive ? _joystickKnob : baseCenter;
 
