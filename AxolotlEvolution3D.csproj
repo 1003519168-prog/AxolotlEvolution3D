@@ -7,20 +7,12 @@
     <ApplicationVersion>1</ApplicationVersion>
     <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
-
-    <!-- Force bundle all native .so libs for real Android phones -->
     <RuntimeIdentifiers>android-arm64;android-arm</RuntimeIdentifiers>
-    <AndroidEmbedAssembliesIntoApk>true</AndroidEmbedAssembliesIntoApk>
+    <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
     <AndroidUseSharedRuntime>false</AndroidUseSharedRuntime>
-    <AndroidStoreUncompressedFileExtensions>.so</AndroidStoreUncompressedFileExtensions>
-    <AndroidExtractNativeLibs>true</AndroidExtractNativeLibs>
-
-    <!-- Prevent .NET 10 from stripping MonoGame/OpenGL bindings -->
     <PublishTrimmed>false</PublishTrimmed>
     <AndroidLinkMode>None</AndroidLinkMode>
     <RunAOTCompilation>false</RunAOTCompilation>
-    <AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
-    <UseMonoRuntime>true</UseMonoRuntime>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="MonoGame.Framework.Android" Version="3.8.6.1" />
