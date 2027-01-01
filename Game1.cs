@@ -188,7 +188,6 @@ namespace AxolotlEvolution3D
                 new Color(170, 255, 120)
             };
 
-            // Reef rocks & coral clusters
             for (int i = 0; i < 38; i++)
             {
                 Vector3 pos = RandomDecorPoint(true);
@@ -205,7 +204,6 @@ namespace AxolotlEvolution3D
                 });
             }
 
-            // Tall swaying kelp forests
             for (int i = 0; i < 42; i++)
             {
                 Vector3 pos = RandomDecorPoint(true);
@@ -221,7 +219,6 @@ namespace AxolotlEvolution3D
                 });
             }
 
-            // Glowing anemones
             for (int i = 0; i < 20; i++)
             {
                 Vector3 pos = RandomDecorPoint(true);
@@ -238,7 +235,6 @@ namespace AxolotlEvolution3D
                 });
             }
 
-            // Outer abyssal thermal vents
             for (int i = 0; i < 10; i++)
             {
                 float ang = (float)(_rng.NextDouble() * Math.PI * 2);
@@ -691,7 +687,6 @@ namespace AxolotlEvolution3D
 
             EnsureProjectionAndLayout();
 
-            // Dynamic biome water color based on distance from reef center
             float distFromCenter = _axolotlPos.Length() / ArenaLimit;
             Color reefColor = new Color(22, 92, 128);
             Color midColor = new Color(14, 52, 88);
@@ -774,25 +769,33 @@ namespace AxolotlEvolution3D
         {
             Color bodyColor = _stage switch
             {
-                1 => new Color(255, 215, 228),
-                2 => new Color(255, 175, 205),
-                3 => new Color(255, 135, 180),
-                4 => new Color(255, 210, 105),
-                5 => new Color(115, 255, 240),
-                6 => new Color(165, 145, 255),
-                7 => new Color(255, 120, 90),
-                _ => new Color(255, 245, 150)
+                1 => new Color(255, 225, 115), // Baby Golden
+                2 => new Color(255, 210, 75),  // Bright Gold
+                3 => new Color(255, 195, 45),  // Sunlit Gold
+                4 => new Color(255, 225, 90),  // Shimmering Gold
+                5 => new Color(255, 185, 55),  // Amber Gold
+                6 => new Color(255, 235, 130), // Champagne Gold
+                7 => new Color(255, 200, 30),  // Royal Gold
+                _ => new Color(255, 248, 170)  // 24K Cosmic Gold
             };
             Color bellyColor = Color.Lerp(bodyColor, Color.White, 0.45f);
             Color gillColor = _stage switch
             {
-                4 => new Color(255, 120, 50),
-                5 => new Color(255, 80, 220),
-                6 => new Color(90, 255, 220),
-                7 => new Color(255, 220, 70),
-                8 => new Color(120, 255, 255),
-                _ => new Color(255, 75, 130)
+                4 => new Color(255, 140, 30),
+                5 => new Color(255, 100, 60),
+                6 => new Color(255, 165, 40),
+                7 => new Color(255, 85, 120),
+                8 => new Color(255, 255, 210),
+                _ => new Color(255, 130, 35)
             };
+
+            // Gentle metallic gold shimmer
+            float shimmer = 0.5f + 0.5f * (float)Math.Sin(_swimTimer * 2.5f);
+            bodyColor = Color.Lerp(bodyColor, new Color(255, 255, 210), shimmer * 0.28f);
+
+            // Boost specular shine so the light glints off her curves
+            _effect.SpecularPower = 10f;
+            _effect.SpecularColor = new Vector3(1.0f, 0.9f, 0.45f);
 
             float s = _axolotlScale;
             float sway = (float)Math.Sin(_swimTimer) * 0.22f;
@@ -821,8 +824,8 @@ namespace AxolotlEvolution3D
             DrawMesh(_sphereMesh, eyeL + up * (0.045f * s) + fwd * (0.06f * s), new Vector3(0.042f) * s, Vector3.Zero, Color.White);
             DrawMesh(_sphereMesh, eyeR + up * (0.045f * s) + fwd * (0.06f * s), new Vector3(0.042f) * s, Vector3.Zero, Color.White);
 
-            DrawMesh(_sphereMesh, headPos + right * (0.36f * s) + fwd * (0.28f * s) - up * (0.08f * s), new Vector3(0.09f, 0.055f, 0.05f) * s, new Vector3(0, _axolotlRotation, 0), new Color(255, 110, 145));
-            DrawMesh(_sphereMesh, headPos - right * (0.36f * s) + fwd * (0.28f * s) - up * (0.08f * s), new Vector3(0.09f, 0.055f, 0.05f) * s, new Vector3(0, _axolotlRotation, 0), new Color(255, 110, 145));
+            DrawMesh(_sphereMesh, headPos + right * (0.36f * s) + fwd * (0.28f * s) - up * (0.08f * s), new Vector3(0.09f, 0.055f, 0.05f) * s, new Vector3(0, _axolotlRotation, 0), new Color(255, 130, 120));
+            DrawMesh(_sphereMesh, headPos - right * (0.36f * s) + fwd * (0.28f * s) - up * (0.08f * s), new Vector3(0.09f, 0.055f, 0.05f) * s, new Vector3(0, _axolotlRotation, 0), new Color(255, 130, 120));
 
             for (int g = -1; g <= 1; g++)
             {
@@ -836,6 +839,22 @@ namespace AxolotlEvolution3D
             Vector3 tailPos = _axolotlPos - fwd * (0.88f * s) + right * (sway * s);
             DrawMesh(_coneMesh, tailPos, new Vector3(0.24f, 0.92f, 0.28f) * s, new Vector3(-MathHelper.PiOver2, _axolotlRotation + sway, 0), bodyColor);
             DrawMesh(_sphereMesh, tailPos + up * (0.12f * s), new Vector3(0.06f, 0.28f, 0.56f) * s, new Vector3(0, _axolotlRotation + sway, 0), gillColor);
+
+            // Orbiting sparkly gold dust
+            for (int i = 0; i < 6; i++)
+            {
+                float ang = _swimTimer * 1.1f + i * (MathHelper.TwoPi / 6f);
+                float dist = (0.95f + 0.18f * (float)Math.Sin(_swimTimer * 2.0f + i)) * s;
+                float bob = (float)Math.Sin(_swimTimer * 3.0f + i * 1.7f) * 0.28f * s;
+                Vector3 sparkPos = _axolotlPos + new Vector3((float)Math.Cos(ang) * dist, 0.25f * s + bob, (float)Math.Sin(ang) * dist);
+                float twinkle = (0.04f + 0.045f * Math.Abs((float)Math.Sin(_swimTimer * 4.5f + i * 2.1f))) * s;
+                Color sparkCol = (i % 2 == 0) ? new Color(255, 240, 110) : Color.White;
+                DrawMesh(_sphereMesh, sparkPos, new Vector3(twinkle), Vector3.Zero, sparkCol);
+            }
+
+            // Reset specular shine for the rest of the reef
+            _effect.SpecularPower = 28f;
+            _effect.SpecularColor = new Vector3(0.4f, 0.5f, 0.55f);
         }
 
         private void DrawCreature(Creature c)
@@ -951,14 +970,14 @@ namespace AxolotlEvolution3D
             float progress = _stage >= 8 ? 1f : MathHelper.Clamp((float)_xp / NextStageXp(), 0f, 1f);
             Color fillCol = _stage switch
             {
-                1 => new Color(255, 190, 215),
-                2 => new Color(255, 140, 185),
-                3 => new Color(255, 95, 165),
-                4 => new Color(255, 215, 70),
-                5 => new Color(90, 255, 240),
-                6 => new Color(165, 145, 255),
-                7 => new Color(255, 120, 90),
-                _ => new Color(255, 245, 150)
+                1 => new Color(255, 225, 115),
+                2 => new Color(255, 210, 75),
+                3 => new Color(255, 195, 45),
+                4 => new Color(255, 225, 90),
+                5 => new Color(255, 185, 55),
+                6 => new Color(255, 235, 130),
+                7 => new Color(255, 200, 30),
+                _ => new Color(255, 248, 170)
             };
             _spriteBatch.Draw(_pixel, new Rectangle(barX - 4, barY - 4, barW + 8, barH + 8), Color.Black * 0.55f);
             _spriteBatch.Draw(_pixel, new Rectangle(barX, barY, (int)(barW * progress), barH), fillCol);
@@ -992,11 +1011,11 @@ namespace AxolotlEvolution3D
                 int baseSize = (int)(JoystickRadius * 2f);
                 int knobSize = 72;
                 _spriteBatch.Draw(_circleTex, new Rectangle((int)(baseCenter.X - baseSize / 2f), (int)(baseCenter.Y - baseSize / 2f), baseSize, baseSize), Color.White * (_joystickActive ? 0.35f : 0.18f));
-                _spriteBatch.Draw(_circleTex, new Rectangle((int)(knobCenter.X - knobSize / 2f), (int)(knobCenter.Y - knobSize / 2f), knobSize, knobSize), new Color(255, 210, 230) * (_joystickActive ? 0.86f : 0.47f));
+                _spriteBatch.Draw(_circleTex, new Rectangle((int)(knobCenter.X - knobSize / 2f), (int)(knobCenter.Y - knobSize / 2f), knobSize, knobSize), new Color(255, 225, 115) * (_joystickActive ? 0.86f : 0.47f));
 
                 int dashSize = 136;
                 Vector2 dashCenter = new Vector2(w - 135, h - 135);
-                Color dashCol = _stamina >= 32f ? new Color(100, 225, 255) * (_dashPressed ? 0.9f : 0.65f) : new Color(120, 120, 120) * 0.35f;
+                Color dashCol = _stamina >= 32f ? new Color(255, 220, 95) * (_dashPressed ? 0.9f : 0.65f) : new Color(120, 120, 120) * 0.35f;
                 _spriteBatch.Draw(_circleTex, new Rectangle((int)(dashCenter.X - dashSize / 2f), (int)(dashCenter.Y - dashSize / 2f), dashSize, dashSize), dashCol);
             }
 
